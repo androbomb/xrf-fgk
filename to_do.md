@@ -14,15 +14,19 @@
   subsample (full 34k set not embeddable). Still needed: resolve the paper/notebook
   preprocessing discrepancy (t-SNE/Laplacian on the FULL masked real data not
   possible by design; GPU bench on large maps not done — only this host, only one ROI).
-- [ ] M3: agree map-size/resource budget and measure dense PCA/GK; validate GPU separately.
-- [ ] M4: build/inspect wheel and sdist, clean-wheel test, compatibility matrix, clean-kernel notebook.
-- [x] Owner/license (this round): MIT LICENSE added (copied from the author's other
-  public repos); CITATION.cff added (Alessandro Bombini; version 0.1.0.dev0);
-  pyproject metadata (license/authors/repository URLs) updated. Remaining: confirm
-  coauthor permissions / reused-code attribution before publishing; author metadata
-  not verified against official channels. PENDING git repo: xrf-fgk is NOT version-controlled.
-- [ ] Git: repository is NOT initialized (no commits, no remote — see below); needs
-  `git init` + a remote if/when public-facing work starts.
+- [x] M3 (local, mosaic 524x442x512, 222,853 masked pixels): cost/time estimate measured —
+  CPU full-batch ~52 s (PCA 19.5 + GK 32.6), GPU full-batch ~22 s (PCA 11.4 + GK 10.2);
+  batching SLOWER here (106.8 s); not converged at 200 iter; host memory is the real
+  blocker for >10M pixels. No GPU-specific validation beyond this host.
+- [x] M4 (local): build/twine/clean-install pass; metadata verified (license/authors/
+  URLs); 35 tests pass; CI green. Still needed: compatibility matrix (3.10–3.12),
+  clean-kernel notebook check, external audit before publish.
+- [x] Owner (confirmed 2026-12-06): package name `xrf-fgk` — free on PyPI AND
+  testPyPI (both verified 404) — package metadata OK (MIT, Alessandro Bombini,
+  repository URLs), no co-author. License/authorship metadata: MIT LICENSE,
+  CITATION.cff (0.1.0.dev0), pyproject metadata updated. Remaining publication
+  gate: coauthor/reused-code attribution confirmation + external code audit
+  before any publish. Git: initialized and pushed (remote via SSH, synced).
 - [ ] M5 when viewer source is available: worker/accordion integration and session tests.
 - [ ] M6: prepare rc artifacts and evidence, request explicit upload approval, test index install,
       then prepare the first stable 0.1.0 release for review.

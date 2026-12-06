@@ -228,6 +228,9 @@ The handoff ZIP also has a gitignored `reference` folder with the supplied mater
 and their checksums. It is excluded from built distributions. No raw research datasets
 were supplied. Keep manuscript and legacy notebooks private until rights are cleared.
 
-Licensing, attribution and public source URLs must be confirmed before upload; see
-`LICENSE_PENDING.md`. Do not infer publication metadata from the paper's template header.
-The name `xrf-fgk` is provisional and has not been reserved on either index.
+The license is MIT (`LICENSE`, copyright the author) and the package metadata is
+`author = Alessandro Bombini`, repository `https://github.com/androbomb/xrf-fgk`.
+Owner decisions (package name and metadata) are confirmed; remaining publication gate:
+coauthor/reused-code attribution confirmation and the external audit (see to_do.md).
+The name `xrf-fgk` is **free** on both PyPI and testPyPI (verified 404 on both,
+2026-12-06); it is not yet reserved.

@@ -181,6 +181,27 @@ large-map memory/time benchmarks.
   came back None here (XLA does not expose them reliably in this build) — only
   `limit_bytes` is meaningful on this host.
 
+## Cost/time estimate — mosaic 524x442x512 (ome.tiff) — 2026-12-06
+- Input: `sample_data/mosaic_ragazzo_triste_512.ome.tif` (gitignored) — 524x442x512,
+  222,919 acquired pixels, 66 all-zero excluded (222,853 analyzed), uint32.
+- Measured (this host, CUDA 13, float64):
+  - PCA numpy host: 19.5 s | PCA jax (GPU SVD): 11.4 s
+  - GK full-batch numpy: 32.6 s | GK full-batch jax: 10.2 s
+  - GK jax batched (batch_size=20000): 106.8 s — **batching is SLOWER on this size**
+    (per-chunk host->device transfer dominates; it is a memory lever for much larger
+    sets, not a speed lever)
+  - membership parity (numpy vs jax full-batch): max |diff| 4.36e-14, mean 6.0e-15;
+    objective |diff| 1.16e-10; both paths not converged at 200 iter (honest)
+  - embeddings on 1000-pixel seeded subsample: t-SNE numpy 20.6 s vs jax 15.1 s
+    (loss 10413.3->7841.2 / 10413.3->7850.3); Laplacian eigenvalues identical across
+    backends. Full set not embeddable by design (N x N).
+  - Effective GPU preallocation (0.3 default): limit 5,129,633,792 B (~4.8 GiB);
+    bytes_reserved/peak unavailable (XLA does not expose them in this build).
+- Estimate at mosaic scale: CPU ~52 s, GPU full-batch ~22 s total (PCA+GK). Batching:
+  skip below ~10M pixels; use full-batch jax. Host memory is the real blocker past that
+  (Z = N x D x 8 B on the PCA side; SVD dominates) — a full 1M-pixel set = ~4 GB for
+  Z, fits host RAM; PCA+GK at that scale ~1-2 min GPU full-batch.
+
 ## Real data — full sample set (areas 1-8) — 2026-12-06 (this host)
 - Input: `sample_data/ragazzo_triste_512/*.h5` (gitignored local sample data) — all
   eight areas run with the same settings (3 PCs, 4 clusters, m=2.3, seed=0, max_iter=200,
