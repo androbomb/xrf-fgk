@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "xrf-fgk"
+type: software
+description: "PCA and regularized fuzzy Gustafson-Kessel clustering for MA-XRF datacubes: raw HDF5/npz loading, 3-D spatial maps and memberships, embeddings (t-SNE/Laplacian), JAX/NumPy float64."
+authors:
+  - name: "Alessandro Bombini"
+version: "0.1.0.dev0"
+date-released: "2026-12-06"
+license: MIT
+repository-code: "https://github.com/androbomb/xrf-fgk"
+url: "https://github.com/androbomb/xrf-fgk"
+keywords:
+  - x-ray-fluorescence
+  - xrf
+  - jax
+  - fuzzy-gk
+  - scientific-visualization

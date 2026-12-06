@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+.ipynb_checkpoints/
+reference/
+data/
+outputs/
+synthetic_analysis.npz
+.env
+sample_data/
+sample_analysis.npz

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "xrf-fgk"
+dynamic = ["version"]
+description = "PCA and regularized fuzzy Gustafson-Kessel analysis for MA-XRF cubes"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+classifiers = ["Development Status :: 2 - Pre-Alpha", "Programming Language :: Python :: 3", "Topic :: Scientific/Engineering"]
+license = "MIT"
+authors = [{ name = "Alessandro Bombini" }]
+
+[project.urls]
+Homepage = "https://github.com/androbomb/xrf-fgk"
+Repository = "https://github.com/androbomb/xrf-fgk"
+
+[project.optional-dependencies]
+jax = ["jax>=0.4.30"]
+hdf5 = ["h5py>=3.9"]
+notebook = ["jupyterlab>=4", "matplotlib>=3.7"]
+gpu = ["jax[cuda13]>=0.4.30"]
+dev = ["build>=1.2", "twine>=5"]
+
+[tool.hatch.version]
+path = "src/xrf_fgk/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/xrf_fgk"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/examples", "/docs", "/README.md", "/pyproject.toml", "/CHANGELOG.md", "/LICENSE", "/CITATION.cff"]
+
