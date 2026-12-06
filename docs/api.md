@@ -33,7 +33,7 @@ memory-limit/reserved/used/peak bytes from the device stats and an optional note
 never changes configuration; the package sets the default (0.3) at import time if the
 variable is unset and never overrides an exported value.
 
-Embeddings (NumPy float64 only; full-batch, O(N^2) in memory):
+Embeddings (NumPy float64 only; full-batch, O(N^2) in memory): and both warn (RuntimeWarning) when N x N float64 exceeds ~8 GB (N > ~32k)
 
 - `fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=10.0, max_iter=1000,
   tol=1e-4, seed=0, backend='numpy')` — `n_components`: embedding dimension (1+);

@@ -2,15 +2,26 @@
 
 NumPy float64, or a JAX backend selected per call; not a paper reproduction.
 This is not the legacy reference implementation and does not reuse its code
-paths. Memory for t-SNE is O(N*N); neither method is batched (global distance
-matrix). Initial coordinates come from a host NumPy RNG, so a fixed seed is
-identical across backends; low-order float bits may differ on GPU.
+paths. Memory for both methods is O(N*N) (global pairwise matrix); neither is
+batched (see docs/api.md for the blocked-path rationale). Initial coordinates
+come from a host NumPy RNG, so a fixed seed is identical across backends;
+low-order float bits may differ on GPU.
 """
 from dataclasses import dataclass
 
 import numpy as np
+import warnings
 
 from ._validation import namespace as _namespace
+
+
+def _warn_if_large(n, method):
+    gb = n * n * 8 / 1e9
+    if gb > 8.0:
+        warnings.warn(
+            f'{method} materializes a {n} x {n} float64 matrix (~{gb:.1f} GB). Consider a '
+            'seeded subsample (~10000-20000 points) for large sets, or a blocked path '
+            '(not implemented yet).', RuntimeWarning, stacklevel=3)
 
 
 @dataclass(frozen=True)
@@ -124,6 +135,7 @@ def fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=10.0,
     """
     arr = _validate_array(X)
     n = arr.shape[0]
+    _warn_if_large(n, 't-SNE')
     if not isinstance(n_components, int) or n_components < 1:
         raise ValueError('n_components must be a positive integer')
     if not 1.0 < perplexity < n - 1.0:
@@ -193,6 +205,7 @@ def fit_laplacian(X, n_components=2, bandwidth=None, backend='numpy'):
     """
     arr = _validate_array(X)
     n = arr.shape[0]
+    _warn_if_large(n, 'Laplacian Eigenmaps')
     if not isinstance(n_components, int) or n_components < 1:
         raise ValueError('n_components must be a positive integer')
     if n_components + 1 >= n:
