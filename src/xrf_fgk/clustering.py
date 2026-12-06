@@ -148,6 +148,9 @@ def fit_gk(X, n_clusters, *, m=2., max_iter=200, tol=1e-6,
     batch_size (int | None): chunk the pixel axis in the fit loop; X stays on the
     host and each chunk is moved to the backend per pass, trading time for lower
     device memory. Summation order differs, so results are not bit-identical.
+    Use batching only for much larger sets (>~10M selected pixels): below that the
+    per-chunk host->device transfer dominates and it is slower (measured: ~107 s
+    batched vs ~10 s full-batch jax on a 222k-pixel mosaic).
     The PCA step is not batched (single-shot SVD).
     """
     X = matrix(X, min_rows=2)

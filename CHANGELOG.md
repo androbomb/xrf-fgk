@@ -23,6 +23,12 @@
   (upstream default is 0.75) — an exported value always wins.
 - GPU path verified on local CUDA 13: `jax[cuda13]` extra, float64 JAX ops on
   `CudaDevice(id=0)`, `analyze_cube` convergence on GPU, CPU↔GPU parity ~5.6e-15.
+- New PCA scaling flags: `normalize_channel` (True, default = paper: per-channel
+  standardize; False = legacy notebook convention: per-spectrum) and `normalize_intensity`
+  (divide each raw spectrum by its total counts before scaling; discarded — inverse
+  undefined). No other behavior changed; 40 tests pass.
+- Real-data pass on all 8 areas + full mosaic (524x442x512, 222k masked pixels):
+  CPU ~52 s vs GPU ~22 s total (PCA+GK); batching slower below ~10M pixels.
 - Publication gates remain open; see docs/validation.md.
 
 ## Planned 0.1.0

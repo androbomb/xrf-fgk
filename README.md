@@ -48,7 +48,10 @@ python -m pip install -e '.[dev]'
 The JAX extra does not promise a working GPU installation. Select the appropriate
 JAX accelerator installation from https://docs.jax.dev/en/latest/installation.html
 for your OS, GPU and driver. Configure `JAX_ENABLE_X64=1` **before** starting Python.
-This draft requires float64 for the JAX path; it does not change global JAX settings.
+This draft requires float64 for the JAX path. At import time the package exports
+`XLA_PYTHON_CLIENT_MEM_FRACTION=0.3` if that variable is unset — it never overwrites a
+value you exported yourself; if you exported it before import, your value wins (see the
+GPU memory section below).
 The selected backend never silently falls back to another one. CPU JAX is also valid.
 
 GPU: install with `python -m pip install -e '.[gpu]'` (JAX on CUDA 13). This requires
@@ -85,10 +88,15 @@ A warning is emitted if `max_iter` is reached. Inspect `converged` and
 no partial model is returned. Duplicate spectra and singular covariance matrices
 are handled using an explicit diagonal ridge, `reg_covar`.
 
-PCA standardizes **each energy channel across pixels** by default. This follows the
-paper's stated preprocessing, but differs from the original notebooks. Use
-`standardize=False` for feature-centred covariance PCA. Neither mode reproduces the
-old row-normalized notebook pipeline. Do not silently substitute one for the other.
+PCA standardizes **each energy channel across pixels** by default (`normalize_channel=True`).
+This follows the paper's stated preprocessing. Pass `normalize_channel=False` for the
+legacy notebook convention — per-spectrum centre/scale across channels, which removes the
+overall per-spectrum offset/scale (intensity information). For the raw-intensity-only
+convention (each spectrum divided by its total counts before scaling) pass
+`normalize_intensity=True` — intensity-normalized fits are not invertible, so
+`inverse_transform` is undefined. Use `standardize=False` for feature-centred covariance
+PCA (centering only, no scale). None of these conventions silently substitutes one for
+the other; see docs/paper_traceability.md for details.
 
 The package accepts numeric arrays, not instrument TXT/XML files. File parsing,
 calibration, channel selection and upload validation stay in the viewer or upstream
@@ -131,10 +139,13 @@ before jax's first device access; the package's import-time default is inert if 
 already initialized. Call `gpu_memory_report()` (read-only) to see the effective
 fraction and current reservation.
 
-For large selected-pixel sets, pass `batch_size=<rows>` to `fit_gk`/`analyze_cube`
+For much larger selected-pixel sets, pass `batch_size=<rows>` to `fit_gk`/`analyze_cube`
 to chunk the GK fit loop — X stays on the host and each chunk is moved to the backend
 per pass, trading time for lower device memory. PCA is not batched (single-shot SVD).
 Results are not bit-identical to the full-batch fit (summation order differs).
+**Batching pays off only beyond ~10M selected pixels**: on a 222k-pixel mosaic the
+per-chunk host->device transfer dominates and the batched jax loop is ~10x slower than
+full-batch (106.8 s vs 10.2 s). Measure before defaulting to batched.
 
 ## Loading real data
 
@@ -214,8 +225,10 @@ A viewer worker example is in `examples/viewer_worker.py`.
   (concrete bugs; see the audit). t-SNE and Laplacian Eigenmaps are public — they are
   fresh implementations with tests, not ports of the legacy code (see docs/api.md).
 - Dense thin-SVD PCA still copies and holds the selected spectra in memory. Start with
-  a small ROI. There is no streaming, chunked full-cube fitting, cancellation, progress
-  callback or measured large-map performance yet.
+  a small ROI. There is no streaming or chunked full-cube fitting, cancellation or
+  progress callback yet. Large-map costs are measured on a 222k-pixel mosaic
+  (docs/validation.md): CPU ~52 s vs GPU ~22 s total (PCA+GK); ~1M-pixel sets are
+  expected to be ~1–2 min GPU-full-batch — measure, do not infer.
 - The JAX step is JIT-compiled, but the iteration loop synchronizes with the host for
   convergence checks. Results are NumPy arrays. GPU acceleration must be benchmarked,
   not inferred from the backend name.

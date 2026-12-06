@@ -18,9 +18,11 @@
   CPU full-batch ~52 s (PCA 19.5 + GK 32.6), GPU full-batch ~22 s (PCA 11.4 + GK 10.2);
   batching SLOWER here (106.8 s); not converged at 200 iter; host memory is the real
   blocker for >10M pixels. No GPU-specific validation beyond this host.
-- [x] M4 (local): build/twine/clean-install pass; metadata verified (license/authors/
-  URLs); 35 tests pass; CI green. Still needed: compatibility matrix (3.10–3.12),
-  clean-kernel notebook check, external audit before publish.
+- [x] M4 (local, 2026-12-06): build/twine pass; metadata verified (license/authors/
+  URLs); clean wheel installed in a fresh 3.12 venv; 40 tests pass there
+  (skipped=3 — JAX absent); ad-hoc ipykernel kernelspec created in the fresh venv;
+  quickstart notebook executed end-to-end with that kernel (converged True, 37 iter).
+  CI green. Still needed: 3.10/3.11 matrix leg (local 3.12 only), external audit.
 - [x] Owner (confirmed 2026-12-06): package name `xrf-fgk` — free on PyPI AND
   testPyPI (both verified 404) — package metadata OK (MIT, Alessandro Bombini,
   repository URLs), no co-author. License/authorship metadata: MIT LICENSE,

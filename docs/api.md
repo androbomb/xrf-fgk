@@ -6,7 +6,7 @@ but their arrays remain mutable: callers must not edit fitted arrays in place.
 
 | Entry point | Input | Output |
 | --- | --- | --- |
-| `fit_pca(X, n_components=5, standardize=True, backend='numpy')` | finite real N,D, N>=2 | `PCAResult` |
+| `fit_pca(X, n_components=5, standardize=True, backend='numpy', normalize_channel=True, normalize_intensity=False)` | finite real N,D, N>=2 | `PCAResult` |
 | `fit_gk(X, n_clusters, ...)` | finite real N,P; 2<=K<=N | `GKResult` |
 | `memberships_from_squared_distances(d2, m=2)` | finite nonnegative N,K | normalized N,K memberships |
 | `analyze_cube(cube, ...)` | nonnegative H,W,D; optional boolean mask and energy | `AnalysisResult` |
@@ -17,11 +17,16 @@ but their arrays remain mutable: callers must not edit fitted arrays in place.
 
 GK keywords: `m=2`, `max_iter=200`, `tol=1e-6`, `reg_covar=1e-6`, `seed=0`,
 `backend='numpy'`, `initial_memberships=None`, `batch_size=None`. The cube adapter
-exposes all except custom memberships. No mutable global state or fitting on import.
+exposes all except custom memberships, plus the PCA scaling flags `normalize_channel`
+(paper default True) and `normalize_intensity` (False). No mutable global state or
+fitting on import.
 
 `batch_size` (int | None): chunk the pixel axis of the fit loop; X stays on the host,
 each chunk is moved to the backend per pass. Trades time for lower device memory;
-not bit-identical to the full-batch fit. PCA is not batched. `gpu_memory_report()`
+not bit-identical to the full-batch fit. Use batching only for much larger sets
+(>~10M selected pixels) — below that, per-chunk host->device transfer dominates and it
+is slower (measured: ~107 s batched vs ~10 s full-batch jax on a 222k-pixel mosaic).
+PCA is not batched. `gpu_memory_report()`
 returns a read-only dict: effective `XLA_PYTHON_CLIENT_MEM_FRACTION` (package default
 0.3, upstream default 0.75; `fraction_env_set` flag), GPU devices,
 memory-limit/reserved/used/peak bytes from the device stats and an optional note. It
@@ -60,10 +65,23 @@ zero-weight cluster. The seeded default is soft uniform weights in [.1,1), norma
 by row; the seed is used only when custom U is absent. Extreme fuzzifiers can underflow
 cluster mass and produce an explicit failure instead of silently reinitializing.
 
-PCA components are P,D; score transform is `((X-mean)/scale) @ components.T`.
-The minimum sample requirement makes `P <= min(N-1,D)`. Constant channels get scale 1;
-a wholly constant selected matrix is rejected. Zero-variance retained directions can
-still occur when rank is smaller than P; use explained variance to select P.
+PCA components are P,D; score transform is `((X-mean)/scale) @ components.T` (channel
+mode). The minimum sample requirement makes `P <= min(N-1,D)`. Constant channels get
+scale 1; a wholly constant selected matrix is rejected. Zero-variance retained directions
+can still occur when rank is smaller than P; use explained variance to select P.
+
+Scaling conventions (`normalize_channel`, `normalize_intensity`):
+- `normalize_channel=True` (default): per-channel centre + per-channel/per-row std across
+  pixels (paper method; `transform` re-applies the fitted mean/scale; `inverse_transform`
+  is defined).
+- `normalize_channel=False` (legacy notebooks): per-spectrum centre + per-row std
+  across channels — removes each spectrum's overall offset/scale; `transform` re-applies
+  the per-row self-scaling to the new input; `inverse_transform` is undefined.
+- `normalize_intensity=True`: each raw spectrum is divided by its total counts before the
+  scaling above; the scale is discarded, so `inverse_transform` is undefined.
+Note: neither convention nor intensity normalization reproduces the legacy notebook's
+raw-data projection; the notebook's raw-projection inconsistency is documented in
+docs/paper_traceability.md and is not implemented.
 
 `GKResult.covariances` stores F plus ridge I, and `metrics` stores determinant-normalized
 inverse covariance. Covariance is weighted with U**m. Ridge units are squared units of

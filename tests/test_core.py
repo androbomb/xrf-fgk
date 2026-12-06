@@ -457,3 +457,51 @@ class EmbeddingTests(unittest.TestCase):
             fit_laplacian(self.X, 2, bandwidth=0.0)
         with self.assertRaises(ValueError):
             fit_laplacian(np.zeros((6, 3)))
+
+
+class PCAScalingModesTests(unittest.TestCase):
+    def _X(self, size=(200, 12), seed=1):
+        rng = np.random.default_rng(seed)
+        return np.abs(rng.normal(15., 5., size=size)) + rng.poisson(3., size=size)
+
+    def test_channel_vs_per_spectrum_mode_differ(self):
+        X = self._X()
+        pca_paper = fit_pca(X, 3, normalize_channel=True)
+        pca_legacy = fit_pca(X, 3, normalize_channel=False)
+        self.assertTrue(pca_paper.normalize_channel)
+        self.assertFalse(pca_legacy.normalize_channel)
+        self.assertFalse(np.allclose(pca_paper.scores, pca_legacy.scores))
+
+    def test_intensity_normalization_is_scale_invariant(self):
+        X = self._X()
+        pca = fit_pca(X, 3, normalize_intensity=True)
+        self.assertTrue(pca.normalize_intensity)
+        self.assertTrue(np.allclose(pca.transform(X), pca.transform(100.0 * X),
+                                    rtol=1e-6, atol=1e-6))
+
+    def test_inverse_transform_rejected_for_nonidentity_scaling(self):
+        X = self._X()
+        for pca in (fit_pca(X, 3, normalize_intensity=True),
+                    fit_pca(X, 3, normalize_channel=False)):
+            with self.assertRaises(ValueError):
+                pca.inverse_transform(pca.scores)
+
+    def test_default_path_is_channel_mode(self):
+        X = self._X()
+        pca = fit_pca(X, 3)
+        self.assertTrue(pca.normalize_channel)
+        self.assertFalse(pca.normalize_intensity)
+        self.assertFalse(pca.standardize is False)
+        assert_allclose(pca.transform(X), pca.scores)
+
+
+class CubeScalingModesTests(unittest.TestCase):
+    def test_analyze_cube_passes_flags_through(self):
+        cube = np.random.default_rng(0).poisson(20, size=(4, 4, 6))
+        r_paper = analyze_cube(cube, n_components=2, n_clusters=2, m=2.3, seed=0,
+                               max_iter=3, normalize_channel=True)
+        r_legacy = analyze_cube(cube, n_components=2, n_clusters=2, m=2.3, seed=0,
+                                max_iter=3, normalize_channel=False)
+        self.assertTrue(r_paper.pca.normalize_channel)
+        self.assertFalse(r_legacy.pca.normalize_channel)
+        self.assertFalse(np.allclose(r_paper.pca.scores, r_legacy.pca.scores))

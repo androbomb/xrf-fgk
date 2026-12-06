@@ -28,7 +28,8 @@ class AnalysisResult:
 
 def analyze_cube(cube, *, n_components=5, n_clusters=4, mask=None, energy=None,
                  standardize=True, backend='numpy', m=2., max_iter=200,
-                 tol=1e-6, reg_covar=1e-6, seed=0, batch_size=None):
+                 tol=1e-6, reg_covar=1e-6, seed=0, batch_size=None,
+                 normalize_channel=True, normalize_intensity=False):
     """Analyze H,W,D counts in C order. True mask values select pixels.
 
     Nonfinite/negative selected counts are rejected. Excluded pixels may contain NaN.
@@ -37,6 +38,13 @@ def analyze_cube(cube, *, n_components=5, n_clusters=4, mask=None, energy=None,
 
     batch_size (int | None): chunk the GK fit loop (X stays on the host); trades time
     for lower device memory. PCA is not batched. Not bit-identical to the full-batch fit.
+    Use batching only for much larger sets (>~10M selected pixels): at this size the
+    per-chunk host->device transfer dominates and batching is slower (measured on a
+    222k-pixel mosaic: 106.8 s vs 10.2 s full-batch GPU).
+    normalize_channel (bool): PCA scaling convention — True (default, the paper):
+    per-channel centres/scales; False (legacy notebooks): per-spectrum centres/scales.
+    normalize_intensity (bool): divide each raw spectrum by its total counts before
+    PCA (discarded scale — inverse_transform is then undefined).
     """
     cube = np.asarray(cube)
     if cube.ndim != 3 or min(cube.shape) < 1 or cube.dtype.kind not in 'iuf':
@@ -56,7 +64,8 @@ def analyze_cube(cube, *, n_components=5, n_clusters=4, mask=None, energy=None,
         energy = energy.astype(float, copy=True)
         if not np.isfinite(energy).all() or np.any(np.diff(energy) <= 0):
             raise ValueError('energy must be finite and strictly increasing')
-    pca = fit_pca(X, n_components, standardize=standardize, backend=backend)
+    pca = fit_pca(X, n_components, standardize=standardize, backend=backend,
+                  normalize_channel=normalize_channel, normalize_intensity=normalize_intensity)
     clustering = fit_gk(pca.scores, n_clusters, m=m, max_iter=max_iter, tol=tol,
                         reg_covar=reg_covar, seed=seed, backend=backend,
                         batch_size=batch_size)

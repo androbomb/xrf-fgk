@@ -192,6 +192,10 @@ large-map memory/time benchmarks.
     sets, not a speed lever)
   - membership parity (numpy vs jax full-batch): max |diff| 4.36e-14, mean 6.0e-15;
     objective |diff| 1.16e-10; both paths not converged at 200 iter (honest)
+  - jax on CPU vs jax on GPU (this pass, 2026-12-06): PCA jax-CPU 22.2 s vs jax-CUDA
+    4.1 s; GK jax-CPU 27.5 s vs jax-CUDA 8.8 s; final objective identical (994097.30,
+    both paths not converged at 200 iter). jax-CPU ≈ numpy host (~52 s vs ~52 s total);
+    jax-CUDA ~13 s total.
   - embeddings on 1000-pixel seeded subsample: t-SNE numpy 20.6 s vs jax 15.1 s
     (loss 10413.3->7841.2 / 10413.3->7850.3); Laplacian eigenvalues identical across
     backends. Full set not embeddable by design (N x N).
