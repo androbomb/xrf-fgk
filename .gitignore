@@ -13,3 +13,6 @@ synthetic_analysis.npz
 .env
 sample_data/
 sample_analysis.npz
+
+# external audit artifacts (internal)
+audit/
