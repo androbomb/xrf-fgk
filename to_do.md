@@ -22,7 +22,15 @@
   URLs); clean wheel installed in a fresh 3.12 venv; 40 tests pass there
   (skipped=3 — JAX absent); ad-hoc ipykernel kernelspec created in the fresh venv;
   quickstart notebook executed end-to-end with that kernel (converged True, 37 iter).
-  CI green. Still needed: 3.10/3.11 matrix leg (local 3.12 only), external audit.
+  CI green. Still needed: 3.10/3.11 matrix leg (local 3.12 only).
+- [x] External audit remediation (local, 2026-12-07): 7 findings closed — t-SNE
+  numerics/objective (paper-faithful symmetrized joint, FD-verified gradient, early
+  exaggeration + momentum, final_loss recomputed), Laplacian empty-graph/isolated-node
+  rejection + per-component constant-direction drop, PCA energy/fraction labeling,
+  export metadata (normalize_channel/normalize_intensity/batch_size), warning budget for
+  the 3 dense matrices, A @ Y matrix-product gradient + reused distances. 49 tests
+  pass (+8 regression tests). Commit 6cdc8ff pushed. Audit re-verification pending
+  (external auditor); publish NOT authorized.
 - [x] Owner (confirmed 2026-12-06): package name `xrf-fgk` — free on PyPI AND
   testPyPI (both verified 404) — package metadata OK (MIT, Alessandro Bombini,
   repository URLs), no co-author. License/authorship metadata: MIT LICENSE,
