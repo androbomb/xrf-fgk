@@ -31,7 +31,20 @@
   CPU ~52 s vs GPU ~22 s total (PCA+GK); batching slower below ~10M pixels.
 - Publication gates remain open; see docs/validation.md.
 
-### Audit remediation (external audit, 2026-12-07)
+### Audit remediation — release audit (2026-12-07)
+
+- `fit_tsne` no longer reports premature convergence during the exaggeration phase: no
+  early stopping while the P x 4 scale is active, baseline reset at the phase boundary,
+  convergence checked in the normal phase only (n_iter 440 vs 2 on the audit fixture).
+- `fit_tsne` affinity stabilization excludes the diagonal from the max BEFORE the shift
+  (the six-point fixture now converges at all scales); the diagonal never enters the
+  exponential.
+- `fit_laplacian` counts connected components structurally (every positive edge counts)
+  instead of dropping eigenvalues below an absolute threshold — a faint but non-zero
+  informative direction is now kept (audit fixture: returned gap 0.4472 vs 6.6e-6).
+- 3 new regression tests (52 total).
+
+### Audit remediation (external audit, 2026-12-06)
 
 - `fit_tsne` rewritten to the paper's symmetric convention: per-row Gaussian conditionals
   symmetrized into a joint P (sums to 1) matched to a Student-t joint Q by KL loss,

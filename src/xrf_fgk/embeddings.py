@@ -68,14 +68,20 @@ def _conditional_probabilities(d2, perplexity, xp):
     """
     d2 = _zero_diag(d2, xp)
     n = d2.shape[0]
+    diag_mask = xp.eye(n, dtype=bool)
     target = float(np.log(perplexity))
     lo = xp.full(n, 1e-5, dtype=float)
     hi = xp.full(n, 1e5, dtype=float)
     for _ in range(200):
         mid = xp.sqrt(lo * hi)
         a = -d2 / (2.0 * mid[:, None] ** 2)
-        m = a.max(axis=1)
-        f = xp.exp(a - m[:, None])
+        # The diagonal is excluded from the max: it holds a=0 for sure and would
+        # always win, which leaves no shift and breaks the bisection for clustered data.
+        masked = xp.where(diag_mask, -1e300, a)
+        m = masked.max(axis=1)
+        # Diagonal is never evaluated: a - m can overflow there when m is very negative.
+        raw = xp.where(diag_mask, 0.0, a - m[:, None])
+        f = xp.exp(raw)
         f = _zero_diag(f, xp)
         z = f.sum(axis=1)
         p = xp.where(z[:, None] > 0.0, f / xp.maximum(z, 1e-300)[:, None], 0.0)
@@ -89,8 +95,10 @@ def _conditional_probabilities(d2, perplexity, xp):
         lo = xp.where(trapped_low, lo / 10.0, lo)
     sigma = xp.sqrt(lo * hi)
     a = -d2 / (2.0 * sigma[:, None] ** 2)
-    m = a.max(axis=1)
-    f = xp.exp(a - m[:, None])
+    masked = xp.where(diag_mask, -1e300, a)
+    m = masked.max(axis=1)
+    raw = xp.where(diag_mask, 0.0, a - m[:, None])
+    f = xp.exp(raw)
     f = _zero_diag(f, xp)
     z = f.sum(axis=1)
     p = xp.where(z[:, None] > 0.0, f / xp.maximum(z, 1e-300)[:, None], 0.0)
@@ -139,6 +147,31 @@ def _kl_gradient(P, q, yd2, Y, xp):
     kernel = _zero_diag(kernel, xp)
     A = (P - q) * kernel
     return 4.0 * (Y * A.sum(axis=1)[:, None] - A @ Y)
+
+
+def _connected_components(W, n):
+    """Count connected components of the graph W (host-side walk).
+
+    Every positive off-diagonal weight is an edge; zero weights define the
+    absent edges. This is deliberately structural (not an eigenvalue threshold):
+    a faint but non-zero weight keeps a graph connected by construction.
+    """
+    edges = np.asarray(W)
+    visited = np.zeros(n, dtype=bool)
+    n_components = 0
+    for seed in range(n):
+        if visited[seed]:
+            continue
+        n_components += 1
+        frontier = [seed]
+        visited[seed] = True
+        while frontier:
+            current = frontier.pop()
+            for j in np.nonzero(edges[current])[0]:
+                if not visited[j]:
+                    visited[j] = True
+                    frontier.append(j)
+    return n_components
 
 
 def _validate_array(X, name='X'):
@@ -205,6 +238,10 @@ def fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=50.0,
     # exaggeration (P x 4 for the first 50 iterations) and momentum
     # (0.5 below iteration 250, 0.8 at/above it). The learning rate is a simple
     # linear decay instead of Jacobs' adaptive scheme.
+    # During exaggeration the objective is on a different scale, so no early
+    # stopping: it is only checked in the normal phase, with the history reset
+    # at the phase boundary.
+    exaggeration = 50
     momenta = xp.zeros_like(Y)
     prev_loss = np.inf
     loss = np.inf
@@ -213,7 +250,7 @@ def fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=50.0,
     it = -1
     for it in range(max_iter):
         q, yd2 = _joint_q(Y, xp)
-        P_it = P * 4.0 if it < 50 else P
+        P_it = P * 4.0 if it < exaggeration else P
         loss = _kl_loss(P_it, q, xp)
         if it == 0:
             initial_loss = _kl_loss(P, q, xp)
@@ -226,11 +263,16 @@ def fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=50.0,
         momenta = mu * momenta + grad
         Y = Y - lr_t * momenta
 
-        delta = abs(loss - prev_loss)
-        prev_loss = loss
-        if delta < tol:
-            converged = True
-            break
+        if it == exaggeration:
+            # Reset the comparison baseline at the phase boundary — the first
+            # normal-phase loss is not on the same scale as the exaggerated ones.
+            prev_loss = loss
+        elif it > exaggeration:
+            delta = abs(loss - prev_loss)
+            prev_loss = loss
+            if delta < tol:
+                converged = True
+                break
 
     # recompute the plain-P loss on the returned coordinates so final_loss matches them
     q, _ = _joint_q(Y, xp)
@@ -291,9 +333,9 @@ def fit_laplacian(X, n_components=2, bandwidth=None, backend='numpy'):
 
     eigenvalues, eigenvectors = xp.linalg.eigh(L)
     # ascending order; the smallest n_trivial correspond to one constant
-    # direction per connected component. Dropping only one would discard a
-    # legitimate direction in a disconnected graph.
-    n_trivial = int(xp.sum(eigenvalues < 1e-10))
+    # direction per connected component. Component count is structural (not an
+    # eigenvalue threshold): a faint but non-zero edge keeps a graph connected.
+    n_trivial = _connected_components(W, n)
     if n_components + n_trivial >= n:
         raise ValueError(f'graph has {n_trivial} disconnected component(s) and only '
                          f'{n - n_trivial} non-trivial directions; cannot keep '

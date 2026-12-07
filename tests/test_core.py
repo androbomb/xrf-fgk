@@ -521,6 +521,35 @@ class EmbeddingTests(unittest.TestCase):
         with self.assertRaises(FloatingPointError):
             fit_tsne(np.ones((6, 3)), 2, perplexity=2.0, max_iter=10)
 
+    def test_tsne_does_not_converge_during_exaggeration(self):
+        # audit 2026-12-07 P1 #1: warmup phase must never report convergence;
+        # defaults on a well-separated 2-cluster fixture must run past exaggeration.
+        rng = np.random.default_rng(11)
+        X = np.vstack([rng.normal([0, 0], .05, (100, 2)),
+                       rng.normal([10, 0], .05, (100, 2))])
+        r = fit_tsne(X, perplexity=20, max_iter=1000)
+        self.assertGreater(r.n_iter, 50)
+        self.assertLess(r.final_loss, r.initial_loss)
+
+    def test_tsne_gaussian_affinity_regression_six_points(self):
+        # audit 2026-12-07 P2 #3: the original six-point fixture must be accepted
+        # at all scales (it raised FloatingPointError before the diagonal-excluded max).
+        for scale in (1.0, 1e-9, 1e9):
+            X = np.arange(6.)[:, None] * scale
+            r = fit_tsne(X, perplexity=2.0, max_iter=10)
+            self.assertTrue(np.isfinite(r.coordinates).all())
+            self.assertTrue(np.isfinite(r.final_loss))
+
+    def test_laplacian_keeps_informative_small_eigenvalue(self):
+        # audit 2026-12-07 P1 #2: a connected graph with a faint but non-zero
+        # informative eigenvalue must keep that direction, not drop it.
+        rng = np.random.default_rng(42)
+        X = np.r_[rng.normal(0, .01, (10, 1)), rng.normal(3.5, .01, (10, 1))]
+        r = fit_laplacian(X, 1, bandwidth=.5)
+        self.assertLess(r.eigenvalues[0], 1e-6)
+        self.assertGreater(abs(r.coordinates[:10, 0].mean()
+                               - r.coordinates[10:, 0].mean()), 0.4)
+
     def test_laplacian_rejects_empty_graph(self):
         X = np.linspace(0.0, 1000.0, 6).reshape(-1, 1)
         with self.assertRaises(ValueError):

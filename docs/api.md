@@ -50,16 +50,17 @@ distance matrix is intrinsic):
   `TsneResult(coordinates, n_iter, converged, initial_loss, final_loss)`;
   `initial_loss` is the plain KL objective at the start, `final_loss` is the plain KL
   recomputed on the returned coordinates, `converged=True` means the objective change
-  fell below `tol`. Not batched. JAX dynamics are chaotic: same seed/coordinates at start,
+  fell below `tol` in the normal phase (convergence is only checked once the exaggeration
+  phase ends). Not batched. JAX dynamics are chaotic: same seed/coordinates at start,
   low-order float differences amplify through iterations, so coordinates are not
   bit-identical across backends.
 - `fit_laplacian(X, n_components=2, bandwidth=None, backend='numpy')` — `bandwidth`:
   heat-kernel sigma; when absent, the median pairwise distance is used; `backend`:
   'numpy' or 'jax' (float64; needs `JAX_ENABLE_X64=1`). No seed (deterministic
-  eigh). Returns `LaplacianResult(coordinates, eigenvalues)`; the constant
-  direction per connected component (one per component) is dropped — a disconnected
-  graph keeps only genuinely non-trivial directions. Coordinate sign/rotation is
-  arbitrary and not comparable across runs or backends.
+  eigh). Returns `LaplacianResult(coordinates, eigenvalues)`; the constant directions
+  per connected component (one per component, counted structurally from the graph — a
+  faint but non-zero edge keeps a graph connected) are dropped. Coordinate sign/rotation
+  is arbitrary and not comparable across runs or backends.
 
 Determinism policy: `fit_pca` (thin SVD) and `fit_laplacian` (eigh) are deterministic
 for a fixed input — no seed parameter is needed and none is accepted. `fit_gk` and
