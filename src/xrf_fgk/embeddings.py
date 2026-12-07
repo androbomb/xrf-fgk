@@ -1,11 +1,11 @@
-"""Fresh, validated dimensionality-reduction embeddings.
+"""Dimensionality-reduction embeddings.
 
-NumPy float64, or a JAX backend selected per call; not a paper reproduction.
-This is not the legacy reference implementation and does not reuse its code
-paths. Memory for both methods is O(N*N) (global pairwise matrix); neither is
-batched (see docs/api.md for the blocked-path rationale). Initial coordinates
-come from a host NumPy RNG, so a fixed seed is identical across backends;
-low-order float bits may differ on GPU.
+Symmetric t-SNE (van der Maaten & Hinton 2008): per-row Gaussian conditionals
+symmetrized into a joint P, matched to a Student-t joint Q by a KL loss,
+optimized by batch gradient descent. Both methods keep the full N x N global
+matrix; neither is batched (see docs/api.md for the blocked-path rationale).
+Initial coordinates come from a host NumPy RNG, so a fixed seed is identical
+across backends; low-order float bits may differ on GPU.
 """
 from dataclasses import dataclass
 
@@ -16,17 +16,20 @@ from ._validation import namespace as _namespace
 
 
 def _warn_if_large(n, method):
-    gb = n * n * 8 / 1e9
+    # Dominant intermediates are three dense N x N float64 matrices (distances,
+    # kernel, P/Q copies), not one: ~24 bytes per pair.
+    gb = 3.0 * n * n * 8 / 1e9
     if gb > 8.0:
         warnings.warn(
-            f'{method} materializes a {n} x {n} float64 matrix (~{gb:.1f} GB). Consider a '
-            'seeded subsample (~10000-20000 points) for large sets, or a blocked path '
+            f'{method} materializes ~{gb:.1f} GB of dense intermediates '
+            f'({n} x {n} float64 matrices). Consider a seeded subsample '
+            '(~10000-20000 points) for large sets, or a blocked path '
             '(not implemented yet).', RuntimeWarning, stacklevel=3)
 
 
 @dataclass(frozen=True)
 class TsneResult:
-    """Result of `fit_tsne`: coordinates (N, d), iteration count and convergence."""
+    """Result of `fit_tsne`: coordinates (N, d), iteration count and diagnostics."""
     coordinates: np.ndarray
     n_iter: int
     converged: bool
@@ -54,41 +57,88 @@ def _zero_diag(a, xp):
 
 
 def _conditional_probabilities(d2, perplexity, xp):
+    """Per-row Gaussian conditionals (paper eq. 1) via adaptive bisection.
+
+    sigma per row is found by halving the log-sigma interval until the row
+    entropy matches log(perplexity); the bracket is expanded outward when the
+    target is unreachable inside it (distances far above or below the initial
+    [1e-5, 1e5] range). The final pass is verified: a row that cannot reach
+    the target (e.g. identical points) raises instead of returning a garbage
+    distribution.
+    """
     d2 = _zero_diag(d2, xp)
     n = d2.shape[0]
-    target = np.log(perplexity)
+    target = float(np.log(perplexity))
     lo = xp.full(n, 1e-5, dtype=float)
     hi = xp.full(n, 1e5, dtype=float)
-    for _ in range(100):
+    for _ in range(200):
         mid = xp.sqrt(lo * hi)
-        w = xp.exp(-d2 / (2.0 * mid[:, None] ** 2))
-        w = _zero_diag(w, xp)
-        z = w.sum(axis=1)
-        p = xp.where(z[:, None] > 0.0, w / xp.maximum(z, 1e-300)[:, None], 0.0)
+        a = -d2 / (2.0 * mid[:, None] ** 2)
+        m = a.max(axis=1)
+        f = xp.exp(a - m[:, None])
+        f = _zero_diag(f, xp)
+        z = f.sum(axis=1)
+        p = xp.where(z[:, None] > 0.0, f / xp.maximum(z, 1e-300)[:, None], 0.0)
         entropy = -(p * xp.log(xp.maximum(p, 1e-300))).sum(axis=1)
         too_peaked = entropy < target
         lo = xp.where(too_peaked, mid, lo)
-        hi = xp.where(too_peaked, hi, mid)
+        hi = xp.where(~too_peaked, mid, hi)
+        trapped_high = too_peaked & (hi <= mid * 1.001)
+        hi = xp.where(trapped_high, hi * 10.0, hi)
+        trapped_low = ~too_peaked & (lo >= mid * 0.999)
+        lo = xp.where(trapped_low, lo / 10.0, lo)
     sigma = xp.sqrt(lo * hi)
-    w = xp.exp(-d2 / (2.0 * sigma[:, None] ** 2))
-    w = _zero_diag(w, xp)
-    z = w.sum(axis=1)
-    return xp.where(z[:, None] > 0.0, w / xp.maximum(z, 1e-300)[:, None], 0.0)
+    a = -d2 / (2.0 * sigma[:, None] ** 2)
+    m = a.max(axis=1)
+    f = xp.exp(a - m[:, None])
+    f = _zero_diag(f, xp)
+    z = f.sum(axis=1)
+    p = xp.where(z[:, None] > 0.0, f / xp.maximum(z, 1e-300)[:, None], 0.0)
+    if bool(xp.any(z <= 0.0)):
+        raise ValueError('degenerate input: a row has no reachable Gaussian affinity '
+                         '(all distances identical or zero); check the input scale or '
+                         'the perplexity target')
+    entropy = -(p * xp.log(xp.maximum(p, 1e-300))).sum(axis=1)
+    err = xp.abs(entropy - target)
+    if bool(xp.any(err > 0.2)):
+        raise FloatingPointError(
+            f'perplexity target {perplexity:.3f} not reached (max row deviation '
+            f'{float(xp.max(err)):.2f} nats; reached perplexities '
+            f'{np.round(np.exp(entropy), 2).tolist()}); check the input scale')
+    return p
 
 
-def _conditional_q(Y, xp):
+def _joint_p(P_per_row, n, xp):
+    """Symmetrized joint P = (p + p.T) / (2N), total sum 1 (paper sec. 3.2)."""
+    return (P_per_row + P_per_row.T) / (2.0 * n)
+
+
+def _joint_q(Y, xp):
+    """Student-t joint Q = (1 + d2)^{-1} / sum over all off-diagonal pairs."""
     yd2 = _pairwise_sq_distances(Y, xp)
     yd2 = _zero_diag(yd2, xp)
     q = 1.0 / (1.0 + yd2)
     q = _zero_diag(q, xp)
-    total = q.sum()
-    return q / total, yd2
+    q = q / q.sum()
+    return q, yd2
 
 
 def _kl_loss(P, q, xp):
-    p_safe = P[P > 0.0]
-    q_safe = xp.maximum(q[P > 0.0], 1e-300)
+    mask = P > 0.0
+    p_safe = P[mask]
+    q_safe = xp.maximum(q[mask], 1e-300)
     return float(xp.sum(p_safe * (xp.log(p_safe) - xp.log(q_safe))))
+
+
+def _kl_gradient(P, q, yd2, Y, xp):
+    """Gradient of KL(P || Q) w.r.t. Y (paper eq. A.6).
+
+    A @ Y instead of an (N, N, d) broadcast so the memory stays flat.
+    """
+    kernel = 1.0 / (1.0 + yd2)
+    kernel = _zero_diag(kernel, xp)
+    A = (P - q) * kernel
+    return 4.0 * (Y * A.sum(axis=1)[:, None] - A @ Y)
 
 
 def _validate_array(X, name='X'):
@@ -102,21 +152,13 @@ def _validate_array(X, name='X'):
     return arr
 
 
-def _kl_gradient(P, q, yd2, Y, xp):
-    n = Y.shape[0]
-    diff = Y[:, None, :] - Y[None, :, :]
-    w = 1.0 / (1.0 + yd2)
-    w = _zero_diag(w, xp)
-    z = w.sum()
-    sym = (P + P.T) * w
-    total = xp.sum(P)
-    return (2.0 * xp.sum(sym[:, :, None] * diff, axis=1)
-            - (4.0 * total / z) * xp.sum((w ** 2)[:, :, None] * diff, axis=1))
-
-
-def fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=10.0,
+def fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=50.0,
              max_iter=1000, tol=1e-4, seed=0, backend='numpy'):
-    """Standard (non-Barnes-Hut) t-SNE on full pairwise distances.
+    """Symmetric t-SNE on full pairwise distances.
+
+    P is the symmetrized per-row Gaussian joint; Q is the Student-t joint
+    (1 + d2)^{-1} normalized over all off-diagonal pairs; the loss is
+    KL(P || Q) and the gradient follows the paper.
 
     Args:
         X (N, D) finite real array
@@ -132,6 +174,8 @@ def fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=10.0,
 
     Returns:
         TsneResult with coordinates and convergence diagnostics.
+        `initial_loss` is the objective before any optimization step;
+        `final_loss` is the objective recomputed on the returned coordinates.
     """
     arr = _validate_array(X)
     n = arr.shape[0]
@@ -151,27 +195,36 @@ def fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=10.0,
     xp = _namespace(backend)
 
     d2 = _pairwise_sq_distances(xp.asarray(arr), xp)
-    P = _conditional_probabilities(d2, perplexity, xp)
+    P_per_row = _conditional_probabilities(d2, perplexity, xp)
+    P = _joint_p(P_per_row, n, xp)
 
     rng = np.random.default_rng(seed)
     Y = xp.asarray(rng.normal(0.0, 1e-3, (n, n_components)))
 
+    # Paper optimization (van der Maaten & Hinton 2008, sec. 3.4): early
+    # exaggeration (P x 4 for the first 50 iterations) and momentum
+    # (0.5 below iteration 250, 0.8 at/above it). The learning rate is a simple
+    # linear decay instead of Jacobs' adaptive scheme.
+    momenta = xp.zeros_like(Y)
     prev_loss = np.inf
     loss = np.inf
     converged = False
     initial_loss = np.nan
+    it = -1
     for it in range(max_iter):
-        yd2 = _pairwise_sq_distances(Y, xp)
-        q, _ = _conditional_q(Y, xp)
-        loss = _kl_loss(P, q, xp)
+        q, yd2 = _joint_q(Y, xp)
+        P_it = P * 4.0 if it < 50 else P
+        loss = _kl_loss(P_it, q, xp)
         if it == 0:
-            initial_loss = loss
+            initial_loss = _kl_loss(P, q, xp)
         if not np.isfinite(loss):
             raise FloatingPointError('t-SNE diverged: non-finite objective')
 
-        grad = _kl_gradient(P, q, yd2, Y, xp)
+        grad = _kl_gradient(P_it, q, yd2, Y, xp)
         lr_t = learning_rate * max(1.0 - it / max_iter, 0.1)
-        Y = Y - lr_t * grad
+        mu = 0.5 if it < 250 else 0.8
+        momenta = mu * momenta + grad
+        Y = Y - lr_t * momenta
 
         delta = abs(loss - prev_loss)
         prev_loss = loss
@@ -179,7 +232,9 @@ def fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=10.0,
             converged = True
             break
 
-    final_loss = loss
+    # recompute the plain-P loss on the returned coordinates so final_loss matches them
+    q, _ = _joint_q(Y, xp)
+    final_loss = _kl_loss(P, q, xp)
     coordinates = np.asarray(Y)
     if not np.all(np.isfinite(coordinates)):
         raise FloatingPointError('t-SNE diverged: non-finite coordinates')
@@ -223,15 +278,29 @@ def fit_laplacian(X, n_components=2, bandwidth=None, backend='numpy'):
 
     W = xp.exp(-d2 / (2.0 * sigma ** 2))
     W = _zero_diag(W, xp)
+    if float(W.sum()) <= 0.0:
+        raise ValueError(f'heat kernel produced no edges (all weights underflowed to '
+                         f'zero) with bandwidth {sigma:.3e}; check the bandwidth or the input scale')
     degree = W.sum(axis=1)
-    degree = xp.maximum(degree, 1e-12)
+    if bool(xp.any(degree <= 0.0)):
+        n_isolated = int(xp.sum(degree <= 0.0))
+        raise ValueError(f'{n_isolated} isolated node(s) with no edges (all pairwise '
+                         f'distances too large for bandwidth {sigma:.3e}); check the bandwidth or the input scale')
     d_half = 1.0 / xp.sqrt(degree)
     L = xp.eye(n) - (W * d_half[:, None]) * d_half[None, :]
 
     eigenvalues, eigenvectors = xp.linalg.eigh(L)
-    coords = eigenvectors[:, 1:n_components + 1]
-    kept_eigenvalues = eigenvalues[1:n_components + 1]
-    coords = np.asarray(coords)
+    # ascending order; the smallest n_trivial correspond to one constant
+    # direction per connected component. Dropping only one would discard a
+    # legitimate direction in a disconnected graph.
+    n_trivial = int(xp.sum(eigenvalues < 1e-10))
+    if n_components + n_trivial >= n:
+        raise ValueError(f'graph has {n_trivial} disconnected component(s) and only '
+                         f'{n - n_trivial} non-trivial directions; cannot keep '
+                         f'{n_components} ({n_trivial} constant directions excluded)')
+    kept = eigenvectors[:, n_trivial:n_trivial + n_components]
+    kept_eigenvalues = eigenvalues[n_trivial:n_trivial + n_components]
+    coords = np.asarray(kept)
     kept_eigenvalues = np.asarray(kept_eigenvalues)
     if not (np.all(np.isfinite(coords)) and np.all(np.isfinite(kept_eigenvalues))):
         raise FloatingPointError('Laplacian Eigenmaps: non-finite eigendecomposition')

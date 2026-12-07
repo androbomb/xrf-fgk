@@ -31,6 +31,28 @@
   CPU ~52 s vs GPU ~22 s total (PCA+GK); batching slower below ~10M pixels.
 - Publication gates remain open; see docs/validation.md.
 
+### Audit remediation (external audit, 2026-12-07)
+
+- `fit_tsne` rewritten to the paper's symmetric convention: per-row Gaussian conditionals
+  symmetrized into a joint P (sums to 1) matched to a Student-t joint Q by KL loss,
+  gradient verified by finite differences; early exaggeration (P x 4 for the first 50
+  iterations) and momentum (0.5 below iter 250, 0.8 at/above); per-row sigma search
+  expanded outward with a final reachability check; final loss recomputed on the
+  returned coordinates; default `learning_rate=50.0`.
+- `fit_laplacian`: rejects empty graphs (all-zero heat-kernel weights), isolated nodes
+  and degenerate inputs instead of clamping/continuing; the constant directions are
+  dropped per connected component (not just the first), so disconnected graphs keep
+  genuinely non-trivial directions.
+- Embeddings warning budget now accounts for the three dense N x N float64 matrices
+  (~24 bytes per pair, warn above ~8 GB); the t-SNE gradient uses an `A @ Y` matrix
+  product instead of an (N, N, d) broadcast and reuses the pairwise-distance matrix.
+- PCA `explained_variance`/`explained_variance_ratio` are explicitly documented as energy
+  vs origin (`s^2/(N-1)`; fraction of total energy), NOT the sample variance of scores —
+  with the legacy per-spectrum branch it is un-centered SVD energy.
+- `save_analysis` metadata now records `normalize_channel`, `normalize_intensity` and
+  `batch_size` (from `GKResult.batch_size`; `None` when full-batch).
+- 49 tests pass (+8 new regression tests).
+
 ## Planned 0.1.0
 
 First stable supported release after documented gates pass. This section is a target,

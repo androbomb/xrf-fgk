@@ -123,8 +123,11 @@ float differences amplify and coordinates are not bit-identical across backends.
 Both are fresh implementations from textbook definitions — not ported from
 the legacy (audit-flagged) references. t-SNE is full-batch and O(N^2) in memory
 (not batched); neither method is batched — the N x N distance matrix is intrinsic. Both emit a
-RuntimeWarning when the N x N float64 matrix would exceed ~8 GB (N > ~32k); a
-seeded subsample (~10k-20k points) is the recommended pattern for large sets.
+RuntimeWarning when the three dense N x N float64 matrices would exceed ~8 GB (N > ~18k); a
+seeded subsample (~10k-20k points) is the recommended pattern for large sets. t-SNE follows
+the paper (van der Maaten & Hinton 2008): per-row Gaussian conditionals symmetrized into
+a joint P, KL against the Student-t joint Q, early exaggeration and momentum;
+`TsneResult.final_loss` is the plain KL recomputed on the returned coordinates.
 PCA, GK, t-SNE and Laplacian are deterministic for a fixed seed except where noted:
 `fit_pca` and `fit_laplacian` are fully deterministic (no stochastic init); `fit_gk`
 and `fit_tsne` take a `seed`. `fit_laplacian` does not take a seed because it is

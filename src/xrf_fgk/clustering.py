@@ -127,6 +127,7 @@ class GKResult:
     tol: float
     max_iter: int
     initialization: str
+    batch_size: int | None = None
 
     def predict_memberships(self, X):
         X = matrix(X)
@@ -187,7 +188,8 @@ def fit_gk(X, n_clusters, *, m=2., max_iter=200, tol=1e-6,
             warnings.warn('GK reached max_iter without convergence', RuntimeWarning, stacklevel=2)
         return GKResult(*arrays, np.asarray(history), iteration, converged, delta,
                         float(m), float(reg_covar), backend, seed, float(tol), steps,
-                        "provided" if initial_memberships is not None else "seeded_soft_uniform")
+                        "provided" if initial_memberships is not None else "seeded_soft_uniform",
+                        batch_size=batch_size)
 
     X, U = xp.asarray(X), xp.asarray(U)
 
@@ -220,4 +222,5 @@ def fit_gk(X, n_clusters, *, m=2., max_iter=200, tol=1e-6,
         warnings.warn('GK reached max_iter without convergence', RuntimeWarning, stacklevel=2)
     return GKResult(*arrays, np.asarray(history), iteration, converged, delta,
                     float(m), float(reg_covar), backend, seed, float(tol), steps,
-                    "provided" if initial_memberships is not None else "seeded_soft_uniform")
+                    "provided" if initial_memberships is not None else "seeded_soft_uniform",
+                    batch_size=batch_size)

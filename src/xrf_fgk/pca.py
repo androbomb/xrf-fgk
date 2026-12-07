@@ -9,12 +9,16 @@ class PCAResult:
     mean: np.ndarray
     scale: np.ndarray
     components: np.ndarray  # P,D; rows are principal directions
-    explained_variance: np.ndarray
-    explained_variance_ratio: np.ndarray
+    explained_variance: np.ndarray  # energy vs origin: s^2 / (N-1) per component
+    explained_variance_ratio: np.ndarray  # fraction of total energy (NOT raw-score variance)
     scores: np.ndarray
     standardize: bool
     normalize_channel: bool = True
     normalize_intensity: bool = False
+    # With normalize_channel=True (default), explained_variance is the variance of
+    # the centered components (paper). With the legacy per-spectrum branch each row
+    # is forced to zero mean, so this is un-centered SVD energy — labeled as energy,
+    # not as sample variance of scores.
 
     def transform(self, X):
         X = matrix(X)

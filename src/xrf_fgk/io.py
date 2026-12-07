@@ -21,6 +21,9 @@ def save_analysis(result, path, *, metadata=None):
     info = dict(schema_version=1, package_version=__version__, backend=g.backend,
                 dtype=str(g.memberships.dtype), seed=g.seed, m=g.m,
                 reg_covar=g.reg_covar, standardize=p.standardize,
+                normalize_channel=p.normalize_channel,
+                normalize_intensity=p.normalize_intensity,
+                batch_size=g.batch_size,
                 tol=g.tol, max_iter=g.max_iter, initialization=g.initialization,
                 n_iter=g.n_iter, converged=g.converged, membership_delta=g.membership_delta,
                 user=metadata or {})

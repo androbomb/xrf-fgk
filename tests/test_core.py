@@ -145,6 +145,13 @@ class BatchedGKTests(unittest.TestCase):
             warnings.simplefilter('ignore', RuntimeWarning)
             fit_gk(data(), 2, batch_size=10, seed=1, max_iter=2)  # must not raise
 
+    def test_batch_size_recorded_on_result(self):
+        X = data()
+        r = fit_gk(X, 3, batch_size=50, seed=1, max_iter=3)
+        self.assertEqual(r.batch_size, 50)
+        full = fit_gk(X, 3, seed=1, max_iter=3)
+        self.assertIsNone(full.batch_size)
+
     def test_cube_passes_batch_size_through(self):
         cube = np.random.default_rng(3).poisson(20, (4, 5, 6)).astype(float)
         mask = np.ones((4, 5), bool); mask[0, 1] = False
@@ -235,6 +242,18 @@ class CubeTests(unittest.TestCase):
                 save_analysis(result, Path(tmp)/'other.npz', metadata={'bad': np.nan})
             self.assertFalse((Path(tmp)/'other.npz').exists())
 
+    def test_metadata_roundtrip_records_pca_flags_and_batch_size(self):
+        result = self.run_analysis()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'result.npz'
+            save_analysis(result, path)
+            with np.load(path, allow_pickle=False) as z:
+                info = json.loads(str(z['metadata_json']))
+            self.assertEqual(info['normalize_channel'], True)
+            self.assertEqual(info['normalize_intensity'], False)
+            self.assertIn('batch_size', info)
+            self.assertEqual(info['standardize'], True)
+
     @unittest.skipUnless(importlib.util.find_spec('h5py'), 'h5py is not installed')
     def test_hdf5_roundtrip(self):
         import h5py
@@ -272,6 +291,8 @@ class JAXEmbeddingsTests(unittest.TestCase):
             warnings.simplefilter('ignore')
             a = fit_tsne(X, 2, perplexity=15.0, max_iter=50, seed=0, backend='jax')
             b = fit_tsne(X, 2, perplexity=15.0, max_iter=50, seed=0, backend='jax')
+            c = fit_tsne(X, 2, perplexity=15.0, max_iter=50, seed=0, backend='numpy')
+            assert_allclose(a.coordinates, c.coordinates, atol=1e-6)
             la = fit_laplacian(X, 2, backend='jax')
             lb = fit_laplacian(X, 2, backend='jax')
         assert_allclose(a.coordinates, b.coordinates, atol=1e-12)
@@ -411,22 +432,24 @@ class EmbeddingTests(unittest.TestCase):
         self.assertFalse(np.allclose(a.coordinates, b.coordinates))
 
     def test_tsne_gradient_finite_difference(self):
-        from xrf_fgk.embeddings import (_conditional_probabilities, _conditional_q,
-                                        _kl_loss, _kl_gradient, _pairwise_sq_distances)
+        from xrf_fgk.embeddings import (_conditional_probabilities, _joint_p,
+                                        _joint_q, _kl_loss, _kl_gradient,
+                                        _pairwise_sq_distances)
         rng = np.random.default_rng(3)
         X = rng.normal(0.0, 1.0, (12, 3))
         d2 = _pairwise_sq_distances(X, np)
-        P = _conditional_probabilities(d2, 6.0, np)
+        P_per_row = _conditional_probabilities(d2, 6.0, np)
+        P = _joint_p(P_per_row, 12, np)
         Y = np.random.default_rng(4).normal(0.0, 0.5, (12, 2))
         yd2 = _pairwise_sq_distances(Y, np)
-        q, _ = _conditional_q(Y, np)
+        q, _ = _joint_q(Y, np)
         grad = _kl_gradient(P, q, yd2, Y, np)
         eps = 1e-5
         for i, j in [(0, 0), (5, 1), (9, 0)]:
             plus = Y.copy(); plus[i, j] += eps
             minus = Y.copy(); minus[i, j] -= eps
-            loss_plus = _kl_loss(P, _conditional_q(plus, np)[0], np)
-            loss_minus = _kl_loss(P, _conditional_q(minus, np)[0], np)
+            loss_plus = _kl_loss(P, _joint_q(plus, np)[0], np)
+            loss_minus = _kl_loss(P, _joint_q(minus, np)[0], np)
             fd = (loss_plus - loss_minus) / (2.0 * eps)
             assert_allclose(grad[i, j], fd, rtol=1e-2, atol=1e-3)
 
@@ -457,6 +480,70 @@ class EmbeddingTests(unittest.TestCase):
             fit_laplacian(self.X, 2, bandwidth=0.0)
         with self.assertRaises(ValueError):
             fit_laplacian(np.zeros((6, 3)))
+
+    def test_tsne_objective_normalized(self):
+        from xrf_fgk.embeddings import _conditional_probabilities, _joint_p, _joint_q, _kl_loss, _pairwise_sq_distances
+        rng = np.random.default_rng(0)
+        X = rng.normal(0.0, 1.0, (30, 3))
+        d2 = _pairwise_sq_distances(X, np)
+        P_per_row = _conditional_probabilities(d2, 7.0, np)
+        P = _joint_p(P_per_row, 30, np)
+        self.assertAlmostEqual(float(P.sum()), 1.0, places=10)
+        self.assertTrue(np.all(np.diag(P) == 0.0))
+        self.assertAlmostEqual(float(P_per_row.sum(axis=1).mean()), 1.0, places=10)
+        q, _ = _joint_q(rng.normal(0.0, 0.5, (30, 2)), np)
+        self.assertAlmostEqual(float(q.sum()), 1.0, places=10)
+        self.assertAlmostEqual(float(np.diag(q).sum()), 0.0, places=10)
+        self.assertGreater(_kl_loss(P, q, np), 0.0)
+
+    def test_tsne_final_loss_matches_returned_coordinates(self):
+        from xrf_fgk.embeddings import _joint_q, _kl_loss, _conditional_probabilities, _joint_p, _pairwise_sq_distances
+        r = fit_tsne(self.X, 2, perplexity=20.0, max_iter=30, seed=0)
+        d2 = _pairwise_sq_distances(self.X, np)
+        P = _joint_p(_conditional_probabilities(d2, 20.0, np), len(self.X), np)
+        q, _ = _joint_q(r.coordinates, np)
+        self.assertAlmostEqual(r.final_loss, _kl_loss(P, q, np), places=10)
+
+    def test_warn_if_large_budget_logic(self):
+        from xrf_fgk.embeddings import _warn_if_large
+        with self.assertWarns(RuntimeWarning):
+            _warn_if_large(20000, 't-SNE')
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            _warn_if_large(1000, 't-SNE')
+
+    def test_tsne_numerics_across_scales(self):
+        for scale in (1e-9, 1e9):
+            X = np.vstack([np.random.default_rng(1).normal(0.0, scale * 0.05, (40, 2)),
+                           np.random.default_rng(1).normal([10.0 * scale, 0.0], scale * 0.05, (40, 2))])
+            r = fit_tsne(X, 2, perplexity=20.0, max_iter=50, seed=0)
+            self.assertTrue(np.all(np.isfinite(r.coordinates)))
+        with self.assertRaises(FloatingPointError):
+            fit_tsne(np.ones((6, 3)), 2, perplexity=2.0, max_iter=10)
+
+    def test_laplacian_rejects_empty_graph(self):
+        X = np.linspace(0.0, 1000.0, 6).reshape(-1, 1)
+        with self.assertRaises(ValueError):
+            fit_laplacian(X, 2, bandwidth=0.001)
+
+    def test_laplacian_rejects_isolated_nodes(self):
+        X = np.array([[0., 0.], [0.1, 0.], [0., 0.1], [1000., 1000.]])
+        with self.assertRaises(ValueError):
+            fit_laplacian(X, 1, bandwidth=0.5)
+
+    def test_laplacian_disconnected_graph(self):
+        # two tight disconnected clusters -> 2 null directions must be dropped;
+        # kept directions are genuinely non-trivial (the old [:, 1:] bug would
+        # have kept the second null constant direction with eigenvalue ~0).
+        rng = np.random.default_rng(0)
+        X = np.vstack([rng.normal(0.0, 0.01, (10, 2)),
+                       rng.normal(100.0, 0.01, (10, 2))])
+        r = fit_laplacian(X, 2, bandwidth=0.05)
+        self.assertTrue(np.all(np.isfinite(r.coordinates)))
+        self.assertTrue(np.all(r.eigenvalues > 1e-3))
+        for j in range(2):
+            self.assertGreater(abs(r.coordinates[:10, j].mean()
+                                  - r.coordinates[10:, j].mean()), 0.0)
 
 
 class PCAScalingModesTests(unittest.TestCase):

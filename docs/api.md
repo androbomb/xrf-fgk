@@ -33,31 +33,40 @@ memory-limit/reserved/used/peak bytes from the device stats and an optional note
 never changes configuration; the package sets the default (0.3) at import time if the
 variable is unset and never overrides an exported value.
 
-Embeddings (NumPy float64 only; full-batch, O(N^2) in memory): and both warn (RuntimeWarning) when N x N float64 exceeds ~8 GB (N > ~32k)
+Embeddings (O(N^2) in memory; both warn with RuntimeWarning when the three dense
+N x N float64 matrices exceed ~8 GB, N > ~18k; neither is batched — the N x N
+distance matrix is intrinsic):
 
-- `fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=10.0, max_iter=1000,
+- `fit_tsne(X, n_components=2, perplexity=30.0, learning_rate=50.0, max_iter=1000,
   tol=1e-4, seed=0, backend='numpy')` — `n_components`: embedding dimension (1+);
   `perplexity`: in (1, N-1); `learning_rate`: positive; `max_iter`: positive integer;
   `tol`: positive objective-change threshold; `seed`: nonnegative integer RNG seed
   used only for the initial coordinates (host NumPy RNG, identical on any backend);
-  `backend`: 'numpy' or 'jax' (float64; needs `JAX_ENABLE_X64=1`). Returns
-  `TsneResult(coordinates, n_iter, converged, initial_loss, final_loss)`.
-  `converged=True` means the objective change fell below `tol`; otherwise it is an
-  honest unconverged result (loss is still returned). Not batched. JAX dynamics are
-  chaotic: same seed/coordinates at start, low-order float differences amplify
-  through iterations, so coordinates are not bit-identical across backends.
+  `backend`: 'numpy' or 'jax' (float64; needs `JAX_ENABLE_X64=1`).
+  Per paper (van der Maaten & Hinton 2008): per-row Gaussian conditionals with adaptive
+  sigma, symmetrized into a joint P (sums to 1), matched to a Student-t joint Q by KL
+  loss; early exaggeration (P x 4 for the first 50 iterations) and momentum
+  (0.5 below iteration 250, 0.8 at/above). Returns
+  `TsneResult(coordinates, n_iter, converged, initial_loss, final_loss)`;
+  `initial_loss` is the plain KL objective at the start, `final_loss` is the plain KL
+  recomputed on the returned coordinates, `converged=True` means the objective change
+  fell below `tol`. Not batched. JAX dynamics are chaotic: same seed/coordinates at start,
+  low-order float differences amplify through iterations, so coordinates are not
+  bit-identical across backends.
 - `fit_laplacian(X, n_components=2, bandwidth=None, backend='numpy')` — `bandwidth`:
   heat-kernel sigma; when absent, the median pairwise distance is used; `backend`:
   'numpy' or 'jax' (float64; needs `JAX_ENABLE_X64=1`). No seed (deterministic
-  eigh). Returns `LaplacianResult(coordinates, eigenvalues)`; the first eigenvector
-  is the constant direction and is dropped. Coordinate sign/rotation is arbitrary and
-  not comparable across runs or backends.
+  eigh). Returns `LaplacianResult(coordinates, eigenvalues)`; the constant
+  direction per connected component (one per component) is dropped — a disconnected
+  graph keeps only genuinely non-trivial directions. Coordinate sign/rotation is
+  arbitrary and not comparable across runs or backends.
 
 Determinism policy: `fit_pca` (thin SVD) and `fit_laplacian` (eigh) are deterministic
 for a fixed input — no seed parameter is needed and none is accepted. `fit_gk` and
-`fit_tsne` take a `seed` (initial weights / initial coordinates). A `RuntimeWarning`
-is not used by the embeddings; a non-finite objective or coordinates raise
-`FloatingPointError`. PCA is the exception: a JAX backend can change floats by ulps.
+`fit_tsne` take a `seed` (initial weights / initial coordinates). A non-finite objective or coordinates
+raise `FloatingPointError`; graph/degenerate inputs raise `ValueError`; both embeddings
+warn with RuntimeWarning when the dense N x N float64 matrices exceed ~8 GB. PCA is the
+exception: a JAX backend can change floats by ulps.
 
 Constraints: `m>1`, positive finite tolerance and ridge, positive integer iterations,
 nonnegative integer seed. Initial U must be nonnegative N,K with row sum one and no
@@ -112,8 +121,18 @@ NPZ keys and HDF5 dataset names are identical for arrays:
 
 `metadata_json`: NPZ scalar Unicode string; HDF5 root attribute. Fields:
 `schema_version`, `package_version`, `backend`, `dtype`, `seed`, `m`, `reg_covar`,
-`tol`, `max_iter`, `initialization`, `standardize`, `n_iter`, `converged`,
+`standardize`, `normalize_channel`, `normalize_intensity`, `batch_size`,
+`tol`, `max_iter`, `initialization`, `n_iter`, `converged`,
 `membership_delta`, and nested `user` object. Caller metadata cannot overwrite fields.
+
+PCA arrays in the export: `pca_mean`/`pca_scale` are channel-wise descriptors of the
+scaling. With `normalize_channel=True` (default, paper) they reconstruct the transform
+(via `PCAResult`); with the legacy `normalize_channel=False` per-spectrum branch they
+describe the storage only — the per-spectrum offset/scale is applied per row at fit
+time and is not recoverable from the export, so the scores are not re-fittable.
+`explained_variance` is the energy of each component vs the origin (s^2/(N-1)); with
+the legacy per-spectrum branch it is un-centered SVD energy, NOT the sample variance
+of the scores (each row is forced to zero mean). Label it as energy, not as variance.
 NaN JSON values and non-JSON objects are rejected before creating a file.
 
 This is an analysis export, not arbitrary estimator deserialization. No pickle or
