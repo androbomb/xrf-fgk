@@ -4,15 +4,15 @@ PCA and regularized fuzzy Gustafson–Kessel clustering for MA-XRF datacubes.
 A pixel is a spectrum. PCA reduces its spectral coordinates; GK assigns a degree of
 membership to each cluster. The result is a set of spatial membership maps.
 
-**License: MIT** (Copyright 2026 Alessandro Bombini). **Status: stable release candidate, version `0.1.0`.**
+**License: MIT** (Copyright 2026 Alessandro Bombini). **Status: stable release, version `0.1.0`.**
 NumPy, JAX-CPU/GPU (float64) and HDF5 paths pass local verification, including a real
-CUDA 13 GPU run; publication and release gates remain open.
-No release has been uploaded.
+CUDA 13 GPU run; publication gates passed (TestPyPI/PyPI 0.1.0, release v0.1.0).
+Version `0.1.0` is published on TestPyPI and PyPI (2026-12-07) with GitHub release `v0.1.0`.
 This package is not yet a validated reproduction of the accompanying paper.
 
 ## Start here
 
-- Agent: read `AGENTS.md`, `operational_plan.md`, `scientific_notes.md`, then `kickstart_thread_prompt.md`.
+- Agent: read `AGENTS.md`, `operational_plan.md`, `scientific_notes.md`.
 - External audits and replies (in-repo): `audit/audit_20261206/` and `audit/audit_20261207/`.
 - API and exports: `docs/api.md`.
 - App integration: `docs/viewer_integration.md`.
@@ -249,5 +249,5 @@ The license is MIT (`LICENSE`, copyright the author) and the package metadata is
 `author = Alessandro Bombini`, repository `https://github.com/androbomb/xrf-fgk`.
 Owner decisions (package name and metadata) are confirmed; remaining publication gate:
 coauthor/reused-code attribution confirmation and the external audit (see to_do.md).
-The name `xrf-fgk` is **free** on both PyPI and testPyPI (verified 404 on both,
-2026-12-06); it is not yet reserved.
+The name `xrf-fgk` is published on both PyPI and TestPyPI (verified live 2026-12-07,
+release `v0.1.0`); it is registered.
