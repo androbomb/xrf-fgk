@@ -9,7 +9,7 @@ description = "PCA and regularized fuzzy Gustafson-Kessel analysis for MA-XRF cu
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24"]
-classifiers = ["Development Status :: 2 - Pre-Alpha", "Programming Language :: Python :: 3", "Topic :: Scientific/Engineering"]
+classifiers = ["Development Status :: 4 - Beta", "Programming Language :: Python :: 3", "Topic :: Scientific/Engineering"]
 license = "MIT"
 authors = [{ name = "Alessandro Bombini" }]
 

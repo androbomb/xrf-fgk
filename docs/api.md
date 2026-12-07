@@ -1,6 +1,6 @@
 # API and data contract
 
-The public API is exported by `xrf_fgk`. Development APIs may change before 0.1.0.
+The public API is exported by `xrf_fgk`. Pre-1.0 APIs may change between minor versions.
 All numerical results are host NumPy float64 arrays. Dataclasses are frozen containers,
 but their arrays remain mutable: callers must not edit fitted arrays in place.
 

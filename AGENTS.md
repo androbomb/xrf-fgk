@@ -6,16 +6,16 @@ migration, not an empty project. Use English for code, documentation and reports
 ## Project snapshot
 
 - Purpose: independently usable PCA + regularized fuzzy Gustafson–Kessel for MA-XRF.
-- Current state: 0.1.0.dev0 handoff; NumPy core tested locally; optional paths unverified.
-- Next milestone: M1 optional-backend and independent numerical validation.
-- First stable target: 0.1.0. No release or remote repository was created by this handoff.
+- Current state: 0.1.0 pre-release (prepared, not published); audit findings closed; NumPy core tested locally.
+- Next milestone: wheel build + clean-install checks, then explicit publish authorization.
+- Stable target: 0.1.0. No release has been uploaded.
 - Primary success criterion: trustworthy, reproducible memberships with explicit
   preprocessing, failure/convergence behavior and preserved spatial/data provenance.
 - Source of plan: operational_plan.md; numerical definitions: scientific_notes.md.
 
 ## Start from evidence
 
-Read README, operational_plan, scientific_notes, audit_codex, docs/validation, to_do
+Read README, operational_plan, scientific_notes, audit/audit_20261206/reply_to_audit_20261206.md, docs/validation, to_do
 and timeline. Inspect relevant code and git status if this is a checkout. Do not
 repeat a whole-repository audit by default. Reference materials are gitignored and
 excluded from distributions; reference/manifest.json records supplied-file identities.
@@ -85,7 +85,7 @@ promising interactive latency or adding chunking. Separate compilation and warm 
 - scientific_notes: numerical/scientific contracts and unresolved interpretations.
 - to_do: only current open work, not a second diary.
 - timeline and docs/validation: dated evidence, exact commands and limitations.
-- audit_codex: initial source audit; append dispositions if necessary, don't rewrite history.
+- audit/audit_20261206/: initial source audit; append dispositions if necessary, don't rewrite history.
 - docs/releasing: release checklist and external-action boundary.
 
 Update only affected documents. Preserve original sources and private data. Do not add

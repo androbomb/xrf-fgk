@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0.dev0 — unreleased
+## 0.1.0 — unreleased
 
 - Independent src-layout package and explicit PCA/GK numerical contracts.
 - Correct squared objective, regularized covariance and stable zero-distance memberships.
@@ -65,8 +65,3 @@
 - `save_analysis` metadata now records `normalize_channel`, `normalize_intensity` and
   `batch_size` (from `GKResult.batch_size`; `None` when full-batch).
 - 49 tests pass (+8 new regression tests).
-
-## Planned 0.1.0
-
-First stable supported release after documented gates pass. This section is a target,
-not a claim that the release exists.

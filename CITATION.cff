@@ -5,8 +5,7 @@ type: software
 description: "PCA and regularized fuzzy Gustafson-Kessel clustering for MA-XRF datacubes: raw HDF5/npz loading, 3-D spatial maps and memberships, embeddings (t-SNE/Laplacian), JAX/NumPy float64."
 authors:
   - name: "Alessandro Bombini"
-version: "0.1.0.dev0"
-date-released: "2026-12-06"
+version: "0.1.0"
 license: MIT
 repository-code: "https://github.com/androbomb/xrf-fgk"
 url: "https://github.com/androbomb/xrf-fgk"

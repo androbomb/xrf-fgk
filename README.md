@@ -4,8 +4,7 @@ PCA and regularized fuzzy Gustafson–Kessel clustering for MA-XRF datacubes.
 A pixel is a spectrum. PCA reduces its spectral coordinates; GK assigns a degree of
 membership to each cluster. The result is a set of spatial membership maps.
 
-**License: MIT** (Copyright 2026 Alessandro Bombini). **Status: development handoff,
-version `0.1.0.dev0`. First stable target: `0.1.0`.**
+**License: MIT** (Copyright 2026 Alessandro Bombini). **Status: stable release candidate, version `0.1.0`.**
 NumPy, JAX-CPU/GPU (float64) and HDF5 paths pass local verification, including a real
 CUDA 13 GPU run; publication and release gates remain open.
 No release has been uploaded.
@@ -14,7 +13,7 @@ This package is not yet a validated reproduction of the accompanying paper.
 ## Start here
 
 - Agent: read `AGENTS.md`, `operational_plan.md`, `scientific_notes.md`, then `kickstart_thread_prompt.md`.
-- Findings and fixes: `audit_codex.md` and `recommendation_codex.md`.
+- External audits and replies (in-repo): `audit/audit_20261206/` and `audit/audit_20261207/`.
 - API and exports: `docs/api.md`.
 - App integration: `docs/viewer_integration.md`.
 - Release gates: `docs/releasing.md`; local evidence: `docs/validation.md`.
